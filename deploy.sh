@@ -28,13 +28,16 @@ echo "==> Installing system packages..."
 # Python deps come from apt rather than pip so we don't collide with PEP 668
 # (externally-managed-environment) on Raspberry Pi OS Bookworm+.
 # Fonts are vendored under fonts/ so no font packages are required here.
+# python3-lgpio is the pin library gpiozero prefers and only recommends, so
+# it is named here. Not python3-rpi.gpio: nothing imports it, and on Trixie
+# it conflicts with the preinstalled python3-rpi-lgpio.
 apt-get update -qq
 apt-get install -y \
     python3-pil \
     python3-yaml \
     python3-gpiozero \
     python3-spidev \
-    python3-rpi.gpio
+    python3-lgpio
 
 echo "==> Checking SPI..."
 # `lsmod | grep` is the runtime check; `raspi-config nonint do_spi 0` flips
