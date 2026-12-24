@@ -93,11 +93,17 @@ def _config_path(local=CONFIG_PATH, example=EXAMPLE_CONFIG_PATH):
     return local if os.path.exists(local) else example
 
 
-def _load_config(path=CONFIG_PATH):
-    """Read the YAML config and return (dialect, font, frame, latitude, longitude).
+# Whether the picture is turned 180° on its way to the panel. True suits the
+# mounting the clock started with, so a settings file without `flip:` keeps
+# drawing the way it always has.
+DEFAULT_FLIP = True
 
-    Unknown dialect, font, or frame logs a warning and falls back to the
-    default; missing or invalid coordinates log a warning and return
+
+def _load_config(path=CONFIG_PATH):
+    """Read the YAML config and return (dialect, font, frame, latitude, longitude, flip).
+
+    Unknown dialect, font, or frame, or a non-boolean flip, logs a warning and
+    falls back to the default; missing or invalid coordinates log a warning and return
     (None, None) so the daemon stays on plain day/night instead of crashing.
     """
     try:
@@ -108,21 +114,21 @@ def _load_config(path=CONFIG_PATH):
             "Config file %s not found; using defaults and after-hours mode disabled.",
             path,
         )
-        return DEFAULT_DIALECT, DEFAULT_FONT, AUTO_FRAME, None, None
+        return DEFAULT_DIALECT, DEFAULT_FONT, AUTO_FRAME, None, None, DEFAULT_FLIP
     except (OSError, yaml.YAMLError) as exc:
         logging.warning(
             "Could not read %s (%s); using defaults and after-hours mode disabled.",
             path,
             exc,
         )
-        return DEFAULT_DIALECT, DEFAULT_FONT, AUTO_FRAME, None, None
+        return DEFAULT_DIALECT, DEFAULT_FONT, AUTO_FRAME, None, None, DEFAULT_FLIP
 
     if not isinstance(cfg, dict):
         logging.warning(
             "Config file %s is not a YAML mapping; using defaults and after-hours mode disabled.",
             path,
         )
-        return DEFAULT_DIALECT, DEFAULT_FONT, AUTO_FRAME, None, None
+        return DEFAULT_DIALECT, DEFAULT_FONT, AUTO_FRAME, None, None, DEFAULT_FLIP
 
     dialect = cfg.get("dialect", DEFAULT_DIALECT)
     if dialect not in DIALECTS:
@@ -157,10 +163,20 @@ def _load_config(path=CONFIG_PATH):
         )
         frame = AUTO_FRAME
 
+    flip = cfg.get("flip", DEFAULT_FLIP)
+    if not isinstance(flip, bool):
+        logging.warning(
+            "flip=%r in %s is not true or false; falling back to %r.",
+            flip,
+            path,
+            DEFAULT_FLIP,
+        )
+        flip = DEFAULT_FLIP
+
     lat_raw = cfg.get("latitude")
     lon_raw = cfg.get("longitude")
     if lat_raw is None and lon_raw is None:
-        return dialect, font, frame, None, None
+        return dialect, font, frame, None, None, flip
     try:
         latitude, longitude = float(lat_raw), float(lon_raw)
     except (TypeError, ValueError) as exc:
@@ -169,7 +185,7 @@ def _load_config(path=CONFIG_PATH):
             path,
             exc,
         )
-        return dialect, font, frame, None, None
+        return dialect, font, frame, None, None, flip
 
     # NaN/inf would crash sun_times() on every startup; out-of-range values
     # don't crash but silently give wrong sunrise/sunset. Both fail these
@@ -182,9 +198,9 @@ def _load_config(path=CONFIG_PATH):
             lat_raw,
             lon_raw,
         )
-        return dialect, font, frame, None, None
+        return dialect, font, frame, None, None, flip
 
-    return dialect, font, frame, latitude, longitude
+    return dialect, font, frame, latitude, longitude, flip
 
 
 # Daemon config, populated in main() (not at import time) so tests can import
@@ -194,6 +210,7 @@ FONT_VARIANT = DEFAULT_FONT
 FRAME_VARIANT = AUTO_FRAME
 LATITUDE = None
 LONGITUDE = None
+FLIP = DEFAULT_FLIP
 AFTER_HOURS_ENABLED = False
 
 # === FONTS ===
@@ -332,6 +349,11 @@ def _call_with_timeout(func, *args, timeout=EPD_CALL_TIMEOUT_SEC, lock=None, **k
     return outcome.get("value")
 
 
+def _panel_buffer(epd, image):
+    """The driver buffer for `image`, turned 180° first when FLIP is set."""
+    return epd.getbuffer(image.rotate(180) if FLIP else image)
+
+
 def _epd_init(epd):
     """Timeout- and lock-guarded `epd.init()`.
 
@@ -446,7 +468,7 @@ def reset_base_image(epd, invert=False, frame=None):
         bg = 0 if invert else 255
         base = Image.new("1", (epd.height, epd.width), bg)
         draw_border(ImageDraw.Draw(base), epd.height, epd.width, invert=invert, frame=frame)
-        _call_with_timeout(epd.displayPartBaseImage, epd.getbuffer(base.rotate(180)), lock=epd_lock)
+        _call_with_timeout(epd.displayPartBaseImage, _panel_buffer(epd, base), lock=epd_lock)
         _last_applied_frame = frame
 
 
@@ -491,7 +513,7 @@ def display_goodnight(epd):
     y = (height - text_ink_h) // 2 - bbox[1]
     draw.text((x, y), text, font=font, fill=255)
 
-    _call_with_timeout(epd.display, epd.getbuffer(image.rotate(180)), lock=epd_lock)
+    _call_with_timeout(epd.display, _panel_buffer(epd, image), lock=epd_lock)
     time.sleep(2)
 
 
@@ -524,7 +546,7 @@ def draw_clock(epd, invert=False):
             frame=frame,
         )
 
-        _call_with_timeout(epd.displayPartial, epd.getbuffer(image.rotate(180)), lock=epd_lock)
+        _call_with_timeout(epd.displayPartial, _panel_buffer(epd, image), lock=epd_lock)
 
 
 def shutdown_procedure(epd):
@@ -624,10 +646,10 @@ def main():
             "hardware-free testing."
         )
 
-    global DIALECT, FONT_VARIANT, FRAME_VARIANT, LATITUDE, LONGITUDE, AFTER_HOURS_ENABLED
+    global DIALECT, FONT_VARIANT, FRAME_VARIANT, LATITUDE, LONGITUDE, FLIP, AFTER_HOURS_ENABLED
     config_path = _config_path()
     logging.info("Reading settings from %s.", config_path)
-    DIALECT, FONT_VARIANT, FRAME_VARIANT, LATITUDE, LONGITUDE = _load_config(config_path)
+    DIALECT, FONT_VARIANT, FRAME_VARIANT, LATITUDE, LONGITUDE, FLIP = _load_config(config_path)
     AFTER_HOURS_ENABLED = LATITUDE is not None and LONGITUDE is not None
     _init_fonts()
 

@@ -57,7 +57,7 @@ should_render = last_state != mode or datetime.now().minute % UPDATE_MINUTES == 
 
 **6. Draw the face.** `render_clock()` in `fuzzyclock/render.py`, onto a blank 250×122 black-and-white picture. It fits the date line ("Thursday, Nov 12") at the bottom, then `_fit_body_font()` tries sizes from 40 points down until both lines fit inside the frame, then it draws the border (`draw_border()` in `fuzzyclock/frames.py`) and the three lines of text, centred.
 
-**7. Onto the panel.** Back in `draw_clock()`: the picture is turned upside down (the panel is mounted that way) and sent with a partial refresh through `_call_with_timeout(epd.displayPartial, …)`. Every call into the driver goes through `_call_with_timeout`, which gives up after ten seconds, so a loose ribbon cable shows up as a logged failure instead of a frozen clock.
+**7. Onto the panel.** Back in `draw_clock()`: the picture is turned upside down if `flip:` says the panel is mounted that way (`_panel_buffer()`) and sent with a partial refresh through `_call_with_timeout(epd.displayPartial, …)`. Every call into the driver goes through `_call_with_timeout`, which gives up after ten seconds, so a loose ribbon cable shows up as a logged failure instead of a frozen clock.
 
 **8. Book-keeping.** `_on_render_success()` clears the failure count. If the draw had failed, `_on_render_failure()` would count it, and the next draw would re-initialise the panel first. Then the loop sleeps until the next minute.
 
@@ -110,7 +110,7 @@ Traceback (most recent call last):
   File "/home/pi/LittleFuzzyClock/fuzzyclock_daemon.py", line 753, in main
     draw_clock(epd, invert=invert)
   File "/home/pi/LittleFuzzyClock/fuzzyclock_daemon.py", line 516, in draw_clock
-    _call_with_timeout(epd.displayPartial, epd.getbuffer(image.rotate(180)), lock=epd_lock)
+    _call_with_timeout(epd.displayPartial, _panel_buffer(epd, image), lock=epd_lock)
   File "/home/pi/LittleFuzzyClock/fuzzyclock_daemon.py", line 317, in _call_with_timeout
     raise EPDTimeoutError(
 fuzzyclock_daemon.EPDTimeoutError: displayPartial() did not return within 10s (EPD BUSY pin likely stuck)

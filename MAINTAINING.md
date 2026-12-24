@@ -57,6 +57,7 @@ The settings, each listed with every option in the file's own comments:
 | `dialect` | The wording: `classic`, `shakespeare`, `klingon`, `belter`, `german`, `spanish`, `french`, `hal`, `cthulhu`, `latin` | `dialect: shakespeare` |
 | `font` | The typeface, or `random` for a new one each time the words change. `docs/fonts.md` shows them all | `font: literata` |
 | `frame` | The border: `auto` (matches the font), `bauhaus`, `rustic`, `sketchy`, `retro` | `frame: auto` |
+| `flip` | Which way up the picture goes: `true` (turned 180°, the default) or `false`. Switch it if the clock reads upside down in its case | `flip: false` |
 | `latitude`, `longitude` | Where you are, for sunset; set both to `null` to turn after-hours mode off | `latitude: 51.4769` |
 
 The hours (day from 07:00, Goodnight from 23:00) and the five-minute redraw aren't settings; they're `DAY_START_HOUR`, `DAY_END_HOUR` and `UPDATE_MINUTES` near the top of `fuzzyclock_daemon.py`.
