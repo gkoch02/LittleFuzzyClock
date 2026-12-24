@@ -166,31 +166,34 @@ class DrawFuzzyClockInProcessTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 fuzzyclock_preview.draw_fuzzy_clock(dry_run=False)
 
-    def test_hardware_path_rotates_and_sleeps(self):
-        # The panel is mounted upside down, so it must receive the dry-run
-        # image rotated 180°.
+    def test_hardware_path_flips_and_sleeps(self):
+        # The panel gets the dry-run image, turned 180° unless flip is off.
         now = datetime(2026, 4, 25, 9, 15)
         fuzzyclock_preview.draw_fuzzy_clock(dry_run=True, output=self.out, now=now)
         with Image.open(self.out) as img:
-            expected = img.convert("1").rotate(180).tobytes()
+            upright = img.convert("1")
+            upright.load()
 
-        fake_epd = mock.Mock()
-        fake_epd.width = 122  # portrait dims; landscape swaps them
-        fake_epd.height = 250
-        fake_module = mock.Mock()
-        fake_module.EPD.return_value = fake_epd
+        for flip in (True, False):
+            with self.subTest(flip=flip):
+                fake_epd = mock.Mock()
+                fake_epd.width = 122  # portrait dims; landscape swaps them
+                fake_epd.height = 250
+                fake_module = mock.Mock()
+                fake_module.EPD.return_value = fake_epd
 
-        captured_buf_images = []
-        fake_epd.getbuffer.side_effect = lambda img: captured_buf_images.append(img) or b"buf"
+                captured = []
+                fake_epd.getbuffer.side_effect = lambda img, c=captured: c.append(img) or b"buf"
 
-        with mock.patch.object(fuzzyclock_preview, "_load_epd", return_value=fake_module):
-            fuzzyclock_preview.draw_fuzzy_clock(dry_run=False, now=now)
+                with mock.patch.object(fuzzyclock_preview, "_load_epd", return_value=fake_module):
+                    fuzzyclock_preview.draw_fuzzy_clock(dry_run=False, now=now, flip=flip)
 
-        fake_epd.init.assert_called_once()
-        fake_epd.display.assert_called_once()
-        fake_epd.sleep.assert_called_once()
-        self.assertEqual(len(captured_buf_images), 1)
-        self.assertEqual(captured_buf_images[0].tobytes(), expected)
+                fake_epd.init.assert_called_once()
+                fake_epd.display.assert_called_once()
+                fake_epd.sleep.assert_called_once()
+                expected = upright.rotate(180) if flip else upright
+                self.assertEqual(len(captured), 1)
+                self.assertEqual(captured[0].tobytes(), expected.tobytes())
 
 
 class GpioBusyDryRunTests(unittest.TestCase):

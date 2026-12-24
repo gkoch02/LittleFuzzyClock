@@ -135,6 +135,16 @@ frame: auto   # auto, bauhaus, rustic, sketchy, or retro
 
 Unknown values fall back to `auto` with a warning in the daemon log.
 
+## Which way up
+
+The panel can sit either way up in a case. If the clock reads upside down in yours, change `flip:` in `fuzzyclock_config.yaml` and restart the service:
+
+```yaml
+flip: false   # true (the default) turns the picture 180°
+```
+
+Anything other than `true` or `false` falls back to `true` with a warning in the daemon log. For a one-off draw, `fuzzyclock_preview.py` takes `--no-flip`.
+
 ## After-hours mode
 
 After dark, the clock flips to white-on-black so it doesn't glare at you across the room. The daemon computes local sunrise and sunset itself (no network calls) using the coordinates in `fuzzyclock_config.yaml` (the same file that holds `dialect:` and `font:`; the example's are Greenwich):

@@ -60,6 +60,7 @@ def draw_fuzzy_clock(
     font=DEFAULT_FONT,
     frame=AUTO_FRAME,
     now=None,
+    flip=True,
 ):
     if dry_run:
         # 2.13" V4 display is 122×250 in portrait; landscape = 250×122
@@ -99,8 +100,10 @@ def draw_fuzzy_clock(
         image.save(output)
         print(f"Dry-run: saved to {output}")
     else:
-        # Rotate 180° to correct for the display being mounted upside-down.
-        image = image.rotate(180)
+        # The daemon's `flip:` setting, for a one-off draw: on by default,
+        # --no-flip for a panel mounted the other way up.
+        if flip:
+            image = image.rotate(180)
         epd.display(epd.getbuffer(image))
         epd.sleep()
 
@@ -148,6 +151,11 @@ if __name__ == "__main__":
         metavar="HH:MM",
         help="Pin the clock to a fixed time for --dry-run previews (e.g. 09:15)",
     )
+    parser.add_argument(
+        "--no-flip",
+        action="store_true",
+        help="Don't turn the picture 180° for the panel (the daemon's `flip: false`)",
+    )
     args = parser.parse_args()
     now = None
     if args.time is not None:
@@ -162,4 +170,5 @@ if __name__ == "__main__":
         font=args.font,
         frame=args.frame,
         now=now,
+        flip=not args.no_flip,
     )

@@ -34,7 +34,7 @@ Rules for Claude Code sessions on this repo. User-facing usage is in the README.
 - A new render path must call `_on_render_success()` / `_on_render_failure()`. Exception: the night-transition handlers deliberately only log.
 - Any mode transition or full `epd.display()` leaves the partial-refresh base stale. Call `reset_base_image()`.
 - `current_mode()` stays pure. `day_start`/`day_end` are for tests; don't wire them to globals.
-- Display writes are `.rotate(180)`'d at the SPI boundary, not in `render_clock`.
+- Display writes are turned for the mounting (`flip:`) at the SPI boundary by `_panel_buffer()`, not in `render_clock`.
 - The shutdown button uses `sudo -n shutdown`. `deploy.sh` installs the NOPASSWD rule; polkit denies a bare `shutdown`.
 
 **Phrasing and rendering**

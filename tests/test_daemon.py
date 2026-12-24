@@ -26,11 +26,12 @@ from datetime import datetime, timezone
 from unittest import mock
 
 import yaml
+from PIL import Image
 
 import fuzzyclock_daemon as d
 from fuzzyclock_core import DEFAULT_FRAME
 
-_NO_COORDS = (d.DEFAULT_DIALECT, d.DEFAULT_FONT, d.AUTO_FRAME, None, None)
+_NO_COORDS = (d.DEFAULT_DIALECT, d.DEFAULT_FONT, d.AUTO_FRAME, None, None, d.DEFAULT_FLIP)
 
 
 class CurrentModeTests(unittest.TestCase):
@@ -231,6 +232,29 @@ class LoadConfigTests(unittest.TestCase):
                     result = d._load_config(path)
                 self.assertEqual(result[index], value)
 
+    def test_flip(self):
+        cases = (
+            ("absent", {}, d.DEFAULT_FLIP, False),
+            ("true", {"flip": True}, True, False),
+            ("false", {"flip": False}, False, False),
+            ("quoted", {"flip": "false"}, d.DEFAULT_FLIP, True),
+            ("number", {"flip": 0}, d.DEFAULT_FLIP, True),
+            ("null", {"flip": None}, d.DEFAULT_FLIP, True),
+        )
+        for label, cfg, expected, warns in cases:
+            with self.subTest(label):
+                path = self._write_yaml({"dialect": "classic", **cfg})
+                expect_logs = self.assertLogs if warns else self.assertNoLogs
+                with expect_logs("root", level="WARNING"):
+                    result = d._load_config(path)
+                self.assertIs(result[5], expected)
+
+    def test_flip_survives_bad_coordinates(self):
+        path = self._write_yaml({"flip": False, "latitude": "north", "longitude": 0})
+        with self.assertLogs("root", level="WARNING"):
+            result = d._load_config(path)
+        self.assertEqual(result[3:], (None, None, False))
+
     def test_valid_full_config(self):
         path = self._write_yaml(
             {
@@ -241,7 +265,7 @@ class LoadConfigTests(unittest.TestCase):
                 "longitude": -0.1278,
             }
         )
-        dialect, font, frame, lat, lon = d._load_config(path)
+        dialect, font, frame, lat, lon, _flip = d._load_config(path)
         self.assertEqual(dialect, "shakespeare")
         self.assertEqual(font, "roboto-slab")
         self.assertEqual(frame, "rustic")
@@ -251,7 +275,7 @@ class LoadConfigTests(unittest.TestCase):
     def test_missing_coords_disables_after_hours(self):
         path = self._write_yaml({"dialect": "classic", "font": "dejavu"})
         with self.assertNoLogs("root", level="WARNING"):
-            _dialect, _font, _frame, lat, lon = d._load_config(path)
+            _dialect, _font, _frame, lat, lon, _flip = d._load_config(path)
         self.assertIsNone(lat)
         self.assertIsNone(lon)
 
@@ -274,7 +298,7 @@ class LoadConfigTests(unittest.TestCase):
             with self.subTest(**coords):
                 path = self._write_yaml(coords)
                 with self.assertLogs("root", level="WARNING"):
-                    _dialect, _font, _frame, lat, lon = d._load_config(path)
+                    _dialect, _font, _frame, lat, lon, _flip = d._load_config(path)
                 self.assertIsNone(lat)
                 self.assertIsNone(lon)
 
@@ -283,7 +307,7 @@ class LoadConfigTests(unittest.TestCase):
             with self.subTest(lat=lat_val, lon=lon_val):
                 path = self._write_yaml({"latitude": lat_val, "longitude": lon_val})
                 with self.assertNoLogs("root", level="WARNING"):
-                    _dialect, _font, _frame, lat, lon = d._load_config(path)
+                    _dialect, _font, _frame, lat, lon, _flip = d._load_config(path)
                 self.assertEqual(lat, lat_val)
                 self.assertEqual(lon, lon_val)
 
@@ -324,7 +348,7 @@ class ConfigPathTests(unittest.TestCase):
 
     def test_shipped_example_loads_cleanly(self):
         with self.assertNoLogs("root", level="WARNING"):
-            dialect, font, frame, lat, lon = d._load_config(d.EXAMPLE_CONFIG_PATH)
+            dialect, font, frame, lat, lon, _flip = d._load_config(d.EXAMPLE_CONFIG_PATH)
         self.assertIn(dialect, d.DIALECTS)
         self.assertIn(font, d.FONT_VARIANTS)
         self.assertEqual(frame, d.AUTO_FRAME)
@@ -795,6 +819,28 @@ class ResetBaseImageTests(unittest.TestCase):
         self.assertLess(_black_fraction(epd.last_image), 0.5)
         d.reset_base_image(epd, invert=True)
         self.assertGreater(_black_fraction(epd.last_image), 0.5)
+
+
+class PanelBufferTests(unittest.TestCase):
+    def test_flip_turns_the_picture(self):
+        image = Image.new("1", (250, 122), 255)
+        image.putpixel((0, 0), 0)
+        for flip, black_at in ((True, (249, 121)), (False, (0, 0))):
+            with self.subTest(flip=flip), mock.patch.object(d, "FLIP", flip):
+                epd = _FakeEPD()
+                d._panel_buffer(epd, image)
+                self.assertEqual(epd.last_image.size, image.size)
+                self.assertEqual(epd.last_image.getpixel(black_at), 0)
+                self.assertEqual(_black_fraction(epd.last_image) * 250 * 122, 1)
+
+    def test_main_takes_flip_from_the_settings(self):
+        saved = d.FLIP
+        self.addCleanup(setattr, d, "FLIP", saved)
+        for flip in (False, True):
+            with self.subTest(flip=flip):
+                with _patched_main(_FakeEPD(), config=(*_NO_COORDS[:5], flip)):
+                    d.main()
+                self.assertIs(d.FLIP, flip)
 
 
 class _FontFixtureMixin:
@@ -1351,7 +1397,11 @@ class MainLoopTests(unittest.TestCase):
 
     def test_after_hours_banner_follows_coordinates(self):
         cases = (
-            ((d.DEFAULT_DIALECT, d.DEFAULT_FONT, d.AUTO_FRAME, 51.5, -0.1), "enabled", True),
+            (
+                (d.DEFAULT_DIALECT, d.DEFAULT_FONT, d.AUTO_FRAME, 51.5, -0.1, d.DEFAULT_FLIP),
+                "enabled",
+                True,
+            ),
             (_NO_COORDS, "disabled", False),
         )
         for config, word, enabled in cases:

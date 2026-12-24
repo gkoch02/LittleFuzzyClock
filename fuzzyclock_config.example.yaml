@@ -48,6 +48,11 @@ font: dejavu
 # Options: auto (default), bauhaus, rustic, sketchy, retro
 frame: auto
 
+# Which way up the picture goes on the panel. If the clock reads upside down
+# in its case, switch this.
+# Options: true (default; turned 180°), false
+flip: true
+
 # Coordinates for after-hours mode (display inverts after sunset).
 # Leave both null to disable; the clock will use plain day/night only.
 latitude: 51.4769
